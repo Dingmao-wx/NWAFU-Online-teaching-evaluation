@@ -1,17 +1,16 @@
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.edge.service import Service
+from selenium.webdriver.edge.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException
 from dotenv import load_dotenv
 import time
 import random
 import tkinter as tk
 from tkinter import simpledialog, Text, Entry, Button, Label
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
+from webdriver_manager.microsoft import EdgeChromiumDriverManager
 import sys
 import os
 
@@ -48,40 +47,37 @@ choice_interval = 0.4
 # 封装评教流程
 def run_evaluation():
     global comments, choice_interval
-    # 设置 Chrome 选项
-    chrome_options = Options()
-    chrome_options.add_argument('--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0')
+    # 设置 Microsoft Edge 选项
+    edge_options = Options()
+    edge_options.add_argument('--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0')
 
     if getattr(sys, 'frozen', False):
         base_path = simpledialog.askstring("输入", "请输入Driver路径：（选填）")
         print("pathbase:", base_path)
-        print("打包环境中尝试使用本地 ChromeDriver ...")
+        print("打包环境中尝试使用本地 EdgeDriver ...")
         # 获取打包后可执行文件所在目录
-        chromedriver_path = os.path.join(base_path, 'chromedriver.exe') if base_path else None
+        edgedriver_path = os.path.join(base_path, 'msedgedriver.exe') if base_path else None
         try:
-            if chromedriver_path:
-                print("尝试使用本地 ChromeDriver...")
-                service = Service(chromedriver_path)
-                # 尝试初始化 Chrome 驱动，验证驱动是否可用
-                test_driver = webdriver.Chrome(service=service, options=chrome_options)
+            if edgedriver_path:
+                print("尝试使用本地 EdgeDriver...")
+                service = Service(edgedriver_path)
+                # 尝试初始化 Edge 驱动，验证驱动是否可用
+                test_driver = webdriver.Edge(service=service, options=edge_options)
                 test_driver.quit()
-                print("找到本地 ChromeDriver，使用本地驱动...")
+                print("找到本地 EdgeDriver，使用本地驱动...")
             else:
-                raise Exception("未提供本地 ChromeDriver 路径")
+                raise Exception("未提供本地 EdgeDriver 路径")
         except Exception as e:
-            print(f"使用本地 ChromeDriver 失败，错误信息: {str(e)}，动态下载驱动...")
-            # 设置国内镜像源
-            os.environ['WDM_SOURCE_URL'] = "https://registry.npmmirror.com/-/binary/chromedriver"
-            # 打包环境，使用 webdriver_manager 动态获取 ChromeDriver
-            service = Service(ChromeDriverManager().install())
-            print("使用动态获取的 ChromeDriver 完成")
+            print(f"使用本地 EdgeDriver 失败，错误信息: {str(e)}，动态下载驱动...")
+            # 打包环境，使用 webdriver_manager 动态获取 EdgeDriver
+            service = Service(EdgeChromiumDriverManager().install())
+            print("使用动态获取的 EdgeDriver 完成")
     else:
         # 开发环境，使用 webdriver_manager 自动下载匹配版本的驱动
-        os.environ['WDM_SOURCE_URL'] = "https://registry.npmmirror.com/-/binary/chromedriver"
-        service = Service(ChromeDriverManager().install())
-        print("开发环境中使用自动下载的 ChromeDriver...")
+        service = Service(EdgeChromiumDriverManager().install())
+        print("开发环境中使用自动下载的 EdgeDriver...")
 
-    driver = webdriver.Chrome(service=service, options=chrome_options)
+    driver = webdriver.Edge(service=service, options=edge_options)
 
     try:
         # 打开登录页面并登录（统一身份认证平台）
@@ -126,19 +122,42 @@ def run_evaluation():
         while flag:
             try:
                 try:
-                    # 重新获取当前所有未提交的卡片（确保在主页面）
-                    cards = WebDriverWait(driver, 5).until(
-                        EC.presence_of_all_elements_located(
-                            (By.CSS_SELECTOR,
-                             ".bh-card.bh-card-lv1[data-action='查询问卷详情'] .sc-panel-diagonalStrips.sc-panel-warning")
-                        )
+                    # 直接定位包含“待评”状态的卡片容器，并排除响应式布局中的隐藏副本。
+                    pending_card_xpath = (
+                        "//div[contains(concat(' ', normalize-space(@class), ' '), ' bh-card ') "
+                        "and @data-action='查询问卷详情' "
+                        "and .//*[contains(concat(' ', normalize-space(@class), ' '), ' sc-panel-warning ')]]"
                     )
-                except Exception as e:
+
+                    def find_visible_pending_cards(current_driver):
+                        visible_cards = []
+                        for card in current_driver.find_elements(By.XPATH, pending_card_xpath):
+                            try:
+                                if card.is_displayed() and card.is_enabled():
+                                    visible_cards.append(card)
+                            except Exception:
+                                # 页面更新时旧元素可能瞬间失效，交给 WebDriverWait 重试。
+                                continue
+                        return visible_cards or False
+
+                    cards = WebDriverWait(driver, 5).until(
+                        find_visible_pending_cards
+                    )
+                except TimeoutException:
                     print("全部卡片处理完毕")
                     break
+
                 # 处理第一个卡片（避免索引错位）
                 target_card = cards[0]
-                target_card.click()
+                driver.execute_script(
+                    "arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});",
+                    target_card
+                )
+                try:
+                    target_card.click()
+                except Exception:
+                    # 卡片被装饰层遮挡时，直接触发卡片容器的点击事件。
+                    driver.execute_script("arguments[0].click();", target_card)
                 time.sleep(2)
 
                 # 处理问卷

@@ -40,5 +40,5 @@ env/
 .DS_Store
 Thumbs.db
 
-# ChromeDriver (本地路径，避免提交)
-chromedriver.exe
+# EdgeDriver (本地路径，避免提交)
+msedgedriver.exe

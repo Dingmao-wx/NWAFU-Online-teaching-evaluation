@@ -1,6 +1,16 @@
-# NWAFU 网上评教自动填写脚本
+# NWAFU 网上评教自动填写脚本（Microsoft Edge 专用版）
 
 用于西北农林科技大学网上评教系统的自动填写脚本，自动勾选"完全赞同"选项并随机填写主观题评价。
+
+> 本 Fork 已改造为 Microsoft Edge 专用版本。脚本使用 Selenium Edge WebDriver，自动下载并启动与本机 Edge 匹配的 EdgeDriver，不再依赖或启动 Google Chrome。
+
+## Edge 专用版修改
+
+- 将 `webdriver.Chrome` 替换为 `webdriver.Edge`
+- 将 Chrome `Service`、`Options` 替换为 Edge 对应实现
+- 使用 `EdgeChromiumDriverManager` 自动下载匹配的 EdgeDriver
+- 打包运行时支持本地 `msedgedriver.exe`
+- 优化待评卡片定位，只点击可见、可交互的卡片，并在普通点击失败时自动回退到 JavaScript 点击
 
 ## 功能特性
 
@@ -13,8 +23,8 @@
 ## 环境要求
 
 - Python 3.8+
-- Google Chrome 浏览器
-- ChromeDriver（自动下载）
+- Microsoft Edge 浏览器
+- EdgeDriver（自动下载）
 
 ## 安装
 
@@ -26,7 +36,7 @@
    .\venv\Scripts\pip.exe install -r requirements.txt
    ```
 
-3. 安装 Chrome 浏览器（如果尚未安装）
+3. 安装 Microsoft Edge 浏览器（Windows 通常已预装）
 
 ## 配置
 
@@ -81,7 +91,7 @@ Get-Content .env | ForEach-Object { $name, $value = $_ -split '='; Set-Item "env
 
 ## 注意事项
 
-- 请确保 Chrome 浏览器已安装且版本最新
+- 请确保 Microsoft Edge 浏览器已安装且版本最新
 - 验证码验证必须手动完成
 - 建议首次使用时先测试一张评教
 - 评教地址从评教系统页面获取
